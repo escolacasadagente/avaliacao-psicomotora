@@ -149,6 +149,26 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 24px;color:var(--suave);fon
   .cartao{break-inside:avoid;border-color:#333}
 }
 </style>
+<style>
+.num{min-width:52px;min-height:48px;border:2px solid #C9CDDB;border-radius:10px;background:#fff;font-weight:800;font-size:17px;color:var(--tinta);padding:0 12px;cursor:pointer;font-family:inherit}
+.num.sel.c-aut{background:#D9F2E3;border-color:#2F9E6A;color:#0B5B35}
+.num.sel.c-apo{background:#FDEFC7;border-color:#D59A1A;color:#6B4700}
+.num.sel.c-nao{background:#DCE3EE;border-color:#5B7394;color:#2E3F5C}
+.num.sel.c-no{background:#ECECEC;border-color:#8A8A8A;color:#444}
+.linha-rapida{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--linha)}
+.linha-rapida .nums{display:flex;gap:6px;flex-wrap:wrap}
+.big{min-height:52px;font-size:17px;padding:12px 18px}
+.big-card{min-height:118px;justify-content:center;text-align:center;align-items:center}
+.big-card .ic{font-size:30px}
+@media (max-width:640px){
+  .sub{display:none}
+  .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--linha);justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));margin:0;z-index:5;flex-wrap:nowrap;overflow:visible;width:auto;box-shadow:0 -2px 10px rgba(20,22,60,.08)}
+  .nav a{flex:1;text-align:center;font-size:12.5px;padding:8px 4px;border-radius:10px;white-space:nowrap}
+  .nav a.on{background:var(--azul);color:#fff}
+  main{padding-bottom:96px}
+  .num{min-width:46px;min-height:46px}
+}
+</style>
 </head>
 <body>
 <header class="top">
@@ -1459,6 +1479,187 @@ function salvarPlano(fd, f){
   if(!OK_LEITURA){ toast('Não foi possível ler os dados salvos neste navegador. Os dados não serão alterados até que isso seja resolvido.'); }
   render();
 })();
+
+/* ==================== Versão rápida ==================== */
+(function(){
+  var nav = document.querySelector('.nav');
+  if(nav) nav.innerHTML = '<a href="#inicio">Início</a><a href="#nova">Avaliar</a><a href="#criancas">Crianças</a><a href="#relatorios">Relatórios</a><a href="#mais">Mais</a>';
+})();
+
+function criarSessaoRapida(cid){
+  var c = childOf(cid); if(!c) return;
+  var sid = uid('S');
+  DB.sessoes.push({id:sid, data:hojeISO(), atividadeId:atividade().id, turma:c.turma||'', periodo:c.periodo||'', ano:DB.config.anoLetivo, profissional:DB.config.profissional||'', modalidade:'individual', criadoEm:new Date().toISOString(), criancas:[cid], registros:{}});
+  if(salvar()) location.hash = '#rapida/'+sid;
+}
+
+function linhaRapida(s, cid, r, item, n){
+  var isG = item.op !== undefined;
+  var opts = isG ? item.op : ESPACO_OP;
+  var x = isG ? r.gerais[item.id] : r.espaco[item.id];
+  var v = x ? x.v : null;
+  var atual = v===null ? 'ainda não respondido' : (isG ? textoGeral(item, v) : textoEspaco(v));
+  var act = isG ? 'geral' : 'espaco';
+  var botoes = opts.map(function(o,k){
+    var cat = isG ? catGeral(k) : ESPACO_CAT[k];
+    var val = isG ? k : cat;
+    var sel = v===val;
+    return '<button type="button" class="num'+(sel?' sel '+CATS[cat].cls:'')+'" aria-pressed="'+sel+'" aria-label="'+esc(o)+'" data-act="'+act+'" data-s="'+s.id+'" data-c="'+cid+'" data-i="'+item.id+'" data-v="'+val+'">'+(k+1)+'</button>';
+  }).join('');
+  var selNO = v==='NO';
+  botoes += '<button type="button" class="num'+(selNO?' sel c-no':'')+'" aria-pressed="'+selNO+'" aria-label="Não observado" data-act="'+act+'" data-s="'+s.id+'" data-c="'+cid+'" data-i="'+item.id+'" data-v="NO">–</button>';
+  var legenda = opts.map(function(o,k){ return (k+1)+' '+o; }).join(' · ');
+  var nome = isG ? item.nome : item.curto;
+  return '<div class="linha-rapida"><div><b>'+n+'. '+esc(nome)+'</b> <span class="progressoTxt">— '+esc(atual)+'</span></div>'+
+    '<div class="nums">'+botoes+'</div><div class="progressoTxt" style="font-size:12px">'+esc(legenda)+' · – não observado</div></div>';
+}
+
+VIEWS.inicio = function(){
+  var andamento = [], feitos = [];
+  DB.sessoes.forEach(function(s){ s.criancas.forEach(function(cid){
+    var r = s.registros[cid]; if(!r) return;
+    if(r.status==='finalizada') feitos.push({s:s, cid:cid});
+    else if(respondidos(r)>0) andamento.push({s:s, cid:cid});
+  }); });
+  var nomeDe = function(cid){ var c = childOf(cid); return c ? c.nome : '(removida)'; };
+  return '<h1>Início</h1><p class="lead">Toque nos números e o relatório sai pronto.</p>'+
+    '<div class="grade" style="grid-template-columns:1fr 1fr">'+
+      '<a class="atalho big-card" href="#nova"><span class="ic">✏️</span><b>Avaliar uma criança</b><small>Começar agora</small></a>'+
+      '<a class="atalho big-card" href="#relatorios"><span class="ic">📄</span><b>Relatórios</b><small>'+feitos.length+' prontos</small></a>'+
+      '<a class="atalho big-card" href="#criancas"><span class="ic">👧</span><b>Crianças</b><small>'+DB.criancas.length+' cadastradas</small></a>'+
+      '<a class="atalho big-card" href="#mais"><span class="ic">⋯</span><b>Mais</b><small>Planos, turma, cartões</small></a>'+
+    '</div>'+
+    (andamento.length ? '<section class="card" style="margin-top:14px"><h2>Continuar</h2>'+andamento.map(function(x){
+      return '<a class="atalho" href="#rapida/'+x.s.id+'" style="margin-bottom:8px"><b>'+esc(nomeDe(x.cid))+'</b><small>'+esc(brData(x.s.data))+' · '+respondidos(x.s.registros[x.cid])+' de '+TOTAL_ITENS+' respostas</small></a>';
+    }).join('')+'</section>' : '')+
+    (!DB.criancas.length ? '<section class="card" style="margin-top:14px"><p class="vazio">Comece cadastrando as crianças em <a href="#criancas">Crianças</a>.</p></section>' : '');
+};
+
+VIEWS.nova = function(){
+  var lista = DB.criancas.slice().sort(ordenaNome);
+  if(!lista.length) return '<h1>Avaliar</h1><section class="card"><p class="vazio">Nenhuma criança cadastrada. <a href="#criancas">Cadastre ou importe</a> primeiro.</p></section>';
+  return '<p><a href="#inicio">← Início</a></p><h1>Quem vamos avaliar?</h1><p class="lead">Toque no nome. A data é hoje e a idade é calculada sozinha.</p>'+
+    '<section class="card"><input type="search" placeholder="Digite o nome" data-nv-busca="1" style="width:100%" aria-label="Buscar criança"></section>'+
+    '<div id="lista-nv">'+lista.map(function(c){
+      return '<button type="button" data-act="rapidaCriar" data-c="'+c.id+'" data-nome="'+esc(c.nome)+'" style="width:100%;margin-bottom:8px;text-align:left;display:block;background:#fff;padding:12px">'+
+        '<span style="display:flex;align-items:center;gap:12px">'+fotoHtml(c)+'<span><b>'+esc(c.nome)+'</b><br><small style="color:var(--suave)">'+esc(idadeTxt(c,hojeISO()))+' · '+esc(c.turma||'')+'</small></span></span></button>';
+    }).join('')+'</div>';
+};
+
+VIEWS.rapida = function(args){
+  var s = sessaoOf(args[0]); if(!s) return '<p>Avaliação não encontrada.</p>';
+  var cid = s.criancas[0], c = childOf(cid) || {nome:'(removida)'}, r = reg(s, cid);
+  var p = respondidos(r);
+  var linhasG = GERAIS.map(function(g,k){ return linhaRapida(s, cid, r, g, k+1); }).join('');
+  var linhasE = ESPACO.map(function(e,k){ return linhaRapida(s, cid, r, e, k+1); }).join('');
+  return '<p><a href="#inicio">← Início</a></p>'+
+    '<section class="card"><div style="display:flex;gap:12px;align-items:center">'+fotoHtml(c,true)+'<div><h2 style="margin:0">'+esc(c.nome)+'</h2><p class="progressoTxt" style="margin:0">'+esc(idadeTxt(c,s.data))+' · '+esc(brData(s.data))+'</p></div></div>'+
+    '<div class="barra"><i style="width:'+Math.round(p/TOTAL_ITENS*100)+'%"></i></div><p class="progressoTxt">'+p+' de '+TOTAL_ITENS+' respostas · salva sozinho</p></section>'+
+    '<section class="card"><h2>Ficha geral</h2>'+linhasG+'</section>'+
+    '<section class="card"><h2>Espaço-temporal</h2>'+linhasE+'</section>'+
+    '<section class="card"><details><summary style="cursor:pointer;color:var(--azul);font-weight:700">Observação geral (opcional)</summary>'+
+      '<textarea data-txt="obsGeral" data-s="'+s.id+'" data-c="'+cid+'" style="margin-top:8px">'+esc(r.txt.obsGeral)+'</textarea></details></section>'+
+    '<div class="acoes" style="position:sticky;bottom:72px;background:var(--fundo);padding:10px 0"><button type="button" class="pri big" style="flex:1" data-act="concluirRapida" data-s="'+s.id+'" data-c="'+cid+'">Concluir e ver relatório</button></div>';
+};
+
+function relatorioBlocos(s, cid){
+  var c = childOf(cid) || {nome:'(removida)'}, r = reg(s, cid), res = resumoFicha(r);
+  function lista(chave){
+    var base = ANALISE[chave];
+    var marc = r.analise[chave].map(function(i){ return base.itens[i]; });
+    if(r.analise.txt[chave] && r.analise.txt[chave].trim()) marc.push(r.analise.txt[chave].trim());
+    return marc.length ? '<ul>'+marc.map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('')+'</ul>' : '<p class="progressoTxt">Nenhum item selecionado.</p>';
+  }
+  function sintese(f, nome){
+    if(f.obs===0) return '<p><b>'+nome+':</b> dados insuficientes para síntese (nenhum item observado).</p>';
+    return '<p><b>'+nome+':</b> '+f.obs+' itens observados; '+f.cont.autonomia+' realizados com autonomia ('+String(f.pct).replace('.',',')+'% dos observados); '+f.cont.apoio+' com apoio; '+f.cont.nao+' não realizados; '+f.noObs+' não observados'+(f.pend?'; '+f.pend+' sem resposta':'')+'.</p>';
+  }
+  function itens(f){ return '<ul>'+f.itens.map(function(it){ return '<li>'+esc(it.nome)+': '+esc(it.txt===null?'sem resposta':it.txt)+'</li>'; }).join('')+'</ul>'; }
+  var obs = [['Observação geral', r.txt.obsGeral],['Evidências observadas', r.txt.evidencias],['Necessidade de apoio ou mediação', r.txt.apoio],['Participação da criança', r.txt.participacao],['Condições de aplicação', r.txt.condicoes],['Adaptações realizadas', r.txt.adaptacoes],['Situações que podem ter influenciado', r.txt.influencias]]
+    .filter(function(x){ return x[1] && x[1].trim(); });
+  return {c:c, r:r, res:res, lista:lista, sintese:sintese, itens:itens, obs:obs};
+}
+
+VIEWS.relatorio = function(args){
+  var s = sessaoOf(args[0]); if(!s) return '<p>Relatório não encontrado.</p>';
+  var cid = args[1] || s.criancas[0];
+  var b = relatorioBlocos(s, cid), c = b.c, r = b.r;
+  return '<p><a href="#relatorios">← Relatórios</a></p>'+
+    '<section class="card noprint"><div class="acoes">'+
+      '<button type="button" class="pri big" data-act="copiarRelatorio">Copiar texto</button>'+
+      '<button type="button" class="big" data-act="imprimir">Imprimir ou salvar PDF</button>'+
+      '<a class="btn big" href="#rapida/'+s.id+'">Editar respostas</a></div>'+
+      '<p class="progressoTxt" style="margin:8px 0 0">Relatório com IA: em breve. Para usar IA, é preciso decidir sobre consentimento das famílias e um serviço intermediário (veja a conversa).</p></section>'+
+    '<section class="card" id="texto-relatorio">'+
+      '<h2>Relatório de observação</h2>'+
+      '<p><b>Criança:</b> '+esc(c.nome)+' · '+esc(idadeTxt(c,s.data))+'</p>'+
+      '<p><b>Data:</b> '+esc(brData(s.data))+' · <b>Profissional:</b> '+esc(s.profissional||'não informado')+'</p>'+
+      '<p><b>Atividade:</b> '+esc(atividade().nome)+'</p>'+
+      '<h3>Síntese</h3>'+b.sintese(b.res.e,'Estruturação espaço-temporal')+b.sintese(b.res.g,'Ficha geral (critério provisório)')+
+      '<h3>Respostas: estruturação espaço-temporal</h3>'+b.itens(b.res.e)+
+      '<h3>Respostas: ficha geral</h3>'+b.itens(b.res.g)+
+      '<h3>Potencialidades</h3>'+b.lista('pot')+
+      '<h3>Aspectos que merecem atenção</h3>'+b.lista('atn')+
+      '<h3>Possibilidades de intervenção</h3>'+b.lista('int')+
+      '<h3>Adequações no planejamento</h3>'+b.lista('adq')+
+      '<h3>Novas experiências</h3>'+b.lista('nov')+
+      (b.obs.length ? '<h3>Observações</h3>'+b.obs.map(function(x){ return '<p><b>'+esc(x[0])+':</b> '+esc(x[1])+'</p>'; }).join('') : '')+
+      '<h3>Próxima avaliação</h3><p>'+(r.proxima ? esc(brData(r.proxima)) : 'a definir')+'</p>'+
+      '<p class="progressoTxt">Descreve as respostas registradas em observação pedagógica. Não é diagnóstico nem percentual de desenvolvimento psicomotor.</p>'+
+    '</section>';
+};
+
+VIEWS.relatorios = function(){
+  var fin = [], rasc = [];
+  DB.sessoes.forEach(function(s){ s.criancas.forEach(function(cid){
+    var r = s.registros[cid]; if(!r) return;
+    if(r.status==='finalizada') fin.push({s:s, cid:cid});
+    else if(respondidos(r)>0) rasc.push({s:s, cid:cid});
+  }); });
+  fin.sort(function(a,b){ return b.s.data.localeCompare(a.s.data); });
+  function linha(x, href, rotulo){
+    var c = childOf(x.cid) || {nome:'(removida)'};
+    return '<a class="atalho" href="'+href+'" style="margin-bottom:8px"><b>'+esc(c.nome)+'</b><small>'+esc(brData(x.s.data))+' · '+rotulo+'</small></a>';
+  }
+  return '<h1>Relatórios</h1><p class="lead">Toque em uma criança para ver, copiar ou imprimir o relatório.</p>'+
+    (rasc.length ? '<section class="card"><h2>Em andamento</h2>'+rasc.map(function(x){ return linha(x, '#rapida/'+x.s.id, 'continuar'); }).join('')+'</section>' : '')+
+    '<section class="card"><h2>Prontos</h2>'+(fin.length ? fin.map(function(x){ return linha(x, '#relatorio/'+x.s.id+'/'+x.cid, 'ver relatório'); }).join('') : '<p class="vazio">Nenhum relatório ainda. Conclua uma avaliação para gerar o relatório.</p>')+'</section>';
+};
+
+VIEWS.mais = function(){
+  var itens = [['atividades','🎲','Biblioteca de atividades'],['planos','🧭','Planos de intervenção'],['calendario','📅','Calendário de reavaliações'],['turma','📊','Visão da turma'],['evolucao','📈','Evolução de uma criança'],['avaliacoes','📋','Todas as avaliações'],['cartoes','🃏','Cards de posições'],['config','⚙️','Configurações e cópia de segurança']];
+  return '<h1>Mais</h1><div class="grade" style="grid-template-columns:1fr 1fr">'+itens.map(function(i){
+    return '<a class="atalho big-card" href="#'+i[0]+'"><span class="ic">'+i[1]+'</span><b>'+esc(i[2])+'</b></a>';
+  }).join('')+'</div>';
+};
+
+document.addEventListener('click', function(ev){
+  var el = ev.target.closest('[data-act]'); if(!el) return;
+  var a = el.dataset.act;
+  if(a==='rapidaCriar'){ criarSessaoRapida(el.dataset.c); return; }
+  if(a==='concluirRapida'){
+    var s = sessaoOf(el.dataset.s); if(!s) return;
+    var r = reg(s, el.dataset.c), res = resumoFicha(r), faltam = res.g.pend + res.e.pend;
+    if(faltam && !confirm('Ainda há '+faltam+' item(ns) sem resposta. Gerar o relatório mesmo assim?')) return;
+    r.status = 'finalizada';
+    if(salvar()) location.hash = '#relatorio/'+s.id+'/'+el.dataset.c;
+    return;
+  }
+  if(a==='copiarRelatorio'){
+    var txt = document.getElementById('texto-relatorio').innerText;
+    if(!navigator.clipboard) { toast('Selecione o texto e copie manualmente.'); return; }
+    navigator.clipboard.writeText(txt).then(function(){ toast('Relatório copiado.'); }, function(){ toast('Não foi possível copiar. Selecione o texto e copie.'); });
+    return;
+  }
+});
+document.addEventListener('input', function(ev){
+  if(ev.target.dataset.nvBusca===undefined) return;
+  var q = norm(ev.target.value);
+  document.querySelectorAll('#lista-nv > button').forEach(function(b){
+    b.style.display = norm(b.dataset.nome).indexOf(q) >= 0 ? '' : 'none';
+  });
+});
+render();
 </script>
 </body>
 </html>
