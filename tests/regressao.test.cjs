@@ -193,6 +193,8 @@ test('id malicioso em uma cópia é recusado; registro incompleto é completado'
   const { p } = await abrir(t, base(), '#config');
   await p.setInputFiles('[data-set=restaurar]', copia(mau));
   await p.waitForSelector('text=Nada foi alterado');
+  const id = 'z"><img src=x onerror=window.invadido=1>';
+  for (const s of [sessao('S1', [id]), sessao('S1', ['A1'], { [id]: {} })]) assert.equal(await p.evaluate((d) => normalizar(d), base([s])), null);
   await p.setInputFiles('[data-set=restaurar]', copia(base([sessao('S1', ['A1'], { A1: {} })])));
   await p.waitForSelector('text=Cópia restaurada');
   await p.goto(URL_APP + '#inicio');
@@ -217,18 +219,18 @@ test('sem espaço para gravar, nenhuma avaliação fantasma é aberta', async (t
 // O app usa a versão 0.20.3 (CDN); aqui vai a do npm, só para gerar e ler o arquivo de teste.
 test('importar planilha: dia e mês do nascimento não se invertem (Excel, Excel 1904, texto e CSV)', async (t) => {
   const X = require('xlsx');
-  const linhas = [['Nome completo', 'Data de nascimento', 'Turma'], ['Caio Teste', { t: 'n', v: 44260, z: 'm/d/yy' }, 'V'], [], ['Dora Teste', '05/03/2021', 'V'], ['Eva Teste', { t: 'n', v: 44260, z: 'dd/mm/yyyy' }, 'V'], ['Erro Teste', '31/02/2021', 'V']];
+  const linhas = [['Nome completo', 'Data de nascimento', 'Turma'], ['Caio Teste', { t: 'n', v: 44260, z: 'm/d/yy' }, 'V'], [], ['Dora Teste', '05/03/2021', 'V'], ['Eva Teste', { t: 'n', v: 44260, z: 'dd/mm/yyyy' }, 'V'], ['Erro Teste', '31/02/2021', 'V'], ['Ano Teste', 2021, 'V'], ['Hora Teste', '2021-03-05 00:00:00', 'V']];
   const xlsx = (em1904) => {
     const ws = X.utils.aoa_to_sheet(linhas.map((l) => l.map((c) => (em1904 && c.v ? { ...c, v: c.v - 1462 } : c))));
     return X.write({ SheetNames: ['a'], Sheets: { a: ws }, Workbook: { WBProps: { date1904: em1904 } } }, { type: 'buffer', bookType: 'xlsx' });
   };
-  const csv = Buffer.from('Nome,Nascimento,Turma\nCaio Teste,05/03/2021,V\nDora Teste,5/3/21,V\nEva Teste,2021-03-05,V\nErro Teste,31/02/2021,V\n');
+  const csv = Buffer.from('Nome,Nascimento,Turma\nCaio Teste,05/03/2021,V\nDora Teste,5/3/21,V\nEva Teste,2021-03-05,V\nErro Teste,31/02/2021,V\nAno Teste,2021,V\nHora Teste,2021-03-05 00:00:00,V\n');
   for (const [name, buffer] of [['a.xlsx', xlsx(false)], ['b.xlsx', xlsx(true)], ['c.csv', csv]]) {
     const { p } = await abrir(t, base(), '#criancas');
     await p.addScriptTag({ path: require.resolve('xlsx/dist/xlsx.full.min.js') });
     await p.setInputFiles('[data-set=importar]', { name, mimeType: 'application/octet-stream', buffer });
     await p.waitForSelector('text=Prévia da importação');
-    assert.deepEqual(await p.evaluate(() => S.imp.itens.map((i) => i.o.nasc)), ['2021-03-05', '2021-03-05', '2021-03-05', ''], name);
+    assert.deepEqual(await p.evaluate(() => S.imp.itens.map((i) => i.o.nasc)), ['2021-03-05', '2021-03-05', '2021-03-05', '', '', '2021-03-05'], name);
   }
 });
 

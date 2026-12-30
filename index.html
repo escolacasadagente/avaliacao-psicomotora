@@ -329,7 +329,7 @@ function normalizar(d){
   if(!objeto(d) || !Array.isArray(d.criancas) || !Array.isArray(d.sessoes)) return null;
   function comId(x){ return objeto(x) && /^[\w-]+$/.test(x.id); }
   if(!d.criancas.every(function(c){ return comId(c) && c.nome; })) return null;
-  if(!d.sessoes.every(function(s){ return comId(s) && Array.isArray(s.criancas) && objeto(s.registros); })) return null;
+  if(!d.sessoes.every(function(s){ return comId(s) && Array.isArray(s.criancas) && objeto(s.registros) && s.criancas.concat(Object.keys(s.registros)).every(function(id){ return /^[\w-]+$/.test(id); }); })) return null;
   var base = vazio(), out = Object.assign({}, base, d);
   if(!Array.isArray(out.planos)) out.planos = [];
   if(!Array.isArray(out.cartoes)) out.cartoes = [];
@@ -1485,17 +1485,17 @@ function salvarCrianca(fd, f){
 }
 
 function parseData(v){
-  v = String(v||'').trim();
+  v = String(v||'').trim().replace(/[T ]\d{1,2}:\d{2}.*$/, '');
   if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return dataExiste(v) ? v : '';
   var m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
   if(m){ var y = m[3].length===2 ? '20'+m[3] : m[3]; var iso = y+'-'+p2(m[2])+'-'+p2(m[1]); return dataExiste(iso) ? iso : ''; }
   return '';
 }
-/* Célula de data do Excel guarda um número de dias: usa esse número, porque o texto formatado vem com o mês antes do dia. */
+/* Número solto (só o ano, matrícula) cairia antes de 2000 e é recusado. Célula de data do Excel guarda um número de dias: usa esse número, porque o texto formatado vem com o mês antes do dia. */
 function dataCelula(valor, texto, em1904){
   if(typeof valor!=='number') return parseData(texto);
   var d = XLSX.SSF.parse_date_code(valor, {date1904:em1904});
-  return d ? parseData(d.y+'-'+p2(d.m)+'-'+p2(d.d)) : '';
+  return d && d.y>=2000 ? parseData(d.y+'-'+p2(d.m)+'-'+p2(d.d)) : '';
 }
 function dataExiste(iso){ var d = new Date(iso+'T12:00:00Z'); return !isNaN(d) && d.toISOString().slice(0,10)===iso; }
 /* A biblioteca de planilhas (cerca de 1 MB) só é baixada quando alguém importa um arquivo. */
