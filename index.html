@@ -327,11 +327,22 @@ function carregar(){
 function normalizar(d){
   function objeto(x){ return !!x && typeof x==='object' && !Array.isArray(x); }
   if(!objeto(d) || !Array.isArray(d.criancas) || !Array.isArray(d.sessoes)) return null;
-  if(!d.criancas.every(function(c){ return objeto(c) && c.id && c.nome; })) return null;
-  if(!d.sessoes.every(function(s){ return objeto(s) && s.id && Array.isArray(s.criancas) && objeto(s.registros); })) return null;
+  function comId(x){ return objeto(x) && /^[\w-]+$/.test(x.id); }
+  if(!d.criancas.every(function(c){ return comId(c) && c.nome; })) return null;
+  if(!d.sessoes.every(function(s){ return comId(s) && Array.isArray(s.criancas) && objeto(s.registros); })) return null;
   var base = vazio(), out = Object.assign({}, base, d);
   if(!Array.isArray(out.planos)) out.planos = [];
   if(!Array.isArray(out.cartoes)) out.cartoes = [];
+  if(!out.planos.every(comId) || !out.cartoes.every(comId)) return null;
+  out.sessoes.forEach(function(s){
+    Object.keys(s.registros).forEach(function(cid){
+      var r = objeto(s.registros[cid]) ? s.registros[cid] : {};
+      if(!objeto(r.gerais)) r.gerais = {};
+      if(!objeto(r.espaco)) r.espaco = {};
+      s.registros[cid] = r;
+      reg(s, cid);
+    });
+  });
   out.config = Object.assign(base.config, objeto(d.config) ? d.config : {});
   if(!objeto(out.config.musica)) out.config.musica = {};
   return out;
@@ -359,11 +370,17 @@ function trocarBase(novo){
 /* Outra aba gravou: usa os dados novos, para esta aba não apagar o que foi feito lá. */
 window.addEventListener('storage', function(ev){
   if(ev.key!==KEY && ev.key!==null) return;
-  OK_LEITURA = true; DB = carregar();
+  var antes = DB, okAntes = OK_LEITURA;
+  OK_LEITURA = true;
+  var lido = carregar();
+  if(!OK_LEITURA){ DB = antes; OK_LEITURA = okAntes; toast('Outra aba gravou dados ilegíveis. Baixe uma cópia em Configurações antes de fechar esta.'); return; }
+  DB = lido;
   var ativo = document.activeElement;
   var digitando = ativo && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName);
-  if(!digitando && !document.querySelector('form[data-form]')) render();
+  if(!digitando && !temFormulario()) render();
 });
+/* Redesenhar a tela apaga o que foi digitado em um formulário e ainda não salvo. */
+function temFormulario(){ return !!document.querySelector('form[data-form]'); }
 function confirmarSalvo(){ toast('Salvo às '+agoraTxt()); }
 
 /* ==================== Utilidades ==================== */
@@ -1317,6 +1334,7 @@ document.addEventListener('click', function(ev){
   if(a==='cancelarEdicao'){ S.editCid = null; render(); return; }
   if(a==='removerCrianca'){
     var c = childOf(d.c); if(!c) return;
+    if(DB.sessoes.some(function(s){ return s.criancas.indexOf(d.c)>=0; })){ toast('Esta criança já tem avaliação e não pode ser removida.'); render(); return; }
     if(!confirm('Remover '+c.nome+' do cadastro?')) return;
     DB.criancas = DB.criancas.filter(function(x){ return x.id!==d.c; });
     if(salvar()){ toast('Criança removida.'); render(); }
@@ -1341,12 +1359,15 @@ document.addEventListener('click', function(ev){
   if(a==='imprimir'){ window.print(); return; }
   if(a==='aceitarAviso'){ try{ localStorage.setItem(AVISO_KEY,'1'); }catch(e){} render(); return; }
   if(a==='exportar'){
-    var blob = new Blob([JSON.stringify({app:'investigacao-psicomotora', versao:1, criadoEm:new Date().toISOString(), dados:DB}, null, 2)], {type:'application/json'});
+    /* Dados ilegíveis: entrega o texto original, que talvez dê para recuperar, e não uma cópia vazia. */
+    var blob = !OK_LEITURA ? new Blob([localStorage.getItem(KEY)||''], {type:'text/plain'}) : new Blob([JSON.stringify({app:'investigacao-psicomotora', versao:1, criadoEm:new Date().toISOString(), dados:DB}, null, 2)], {type:'application/json'});
     var u = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = u; link.download = 'Copia_Investigacao_Psicomotora_'+hojeISO()+'.json'; document.body.appendChild(link); link.click(); link.remove();
+    link.href = u; link.download = OK_LEITURA ? 'Copia_Investigacao_Psicomotora_'+hojeISO()+'.json' : 'Dados_ilegiveis_'+hojeISO()+'.txt'; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(function(){ URL.revokeObjectURL(u); }, 60000);
+    if(!OK_LEITURA){ toast('Os dados estão ilegíveis. Guarde este arquivo para tentar recuperar.'); return; }
     try{ localStorage.setItem(COPIA_KEY, hojeISO()); }catch(e){}
-    toast('Cópia baixada. Guarde em um lugar seguro: ela tem dados das crianças.'); render();
+    toast('Cópia baixada. Guarde em um lugar seguro: ela tem dados das crianças.');
+    if(!temFormulario()) render();
     return;
   }
   if(a==='limpar'){
@@ -1390,7 +1411,11 @@ document.addEventListener('change', function(ev){
     else if(d.ui==='ind'){ S.ui.ind = el.value; }
     render(); return;
   }
-  if(d.set==='dataSessao'){ gravarSessaoCampo(d.s, function(s){ s.data = el.value || s.data; }); return; }
+  if(d.set==='dataSessao'){
+    /* Sem redesenhar: o campo dispara a cada tecla, e perder o foco no meio troca o dia e o mês. */
+    var sd = sessaoOf(d.s); if(!sd || el.value<'2000-01-01') return;
+    sd.data = el.value; salvar(); return;
+  }
   if(d.set==='profSessao'){ gravarSessaoCampo(d.s, function(s){ s.profissional = el.value; }); return; }
   if(d.set==='proxima'){ var s9=sessaoOf(d.s); if(!s9) return; reg(s9,d.c).proxima = el.value; if(salvar()) confirmarSalvo(); return; }
   if(d.set==='statusPlano'){ var p2b = DB.planos.find(function(x){ return x.id===d.p; }); if(!p2b) return; p2b.status = el.value; if(salvar()) { toast('Status atualizado.'); render(); } return; }
@@ -1466,6 +1491,12 @@ function parseData(v){
   if(m){ var y = m[3].length===2 ? '20'+m[3] : m[3]; var iso = y+'-'+p2(m[2])+'-'+p2(m[1]); return dataExiste(iso) ? iso : ''; }
   return '';
 }
+/* Célula de data do Excel guarda um número de dias: usa esse número, porque o texto formatado vem com o mês antes do dia. */
+function dataCelula(valor, texto, em1904){
+  if(typeof valor!=='number') return parseData(texto);
+  var d = XLSX.SSF.parse_date_code(valor, {date1904:em1904});
+  return d ? parseData(d.y+'-'+p2(d.m)+'-'+p2(d.d)) : '';
+}
 function dataExiste(iso){ var d = new Date(iso+'T12:00:00Z'); return !isNaN(d) && d.toISOString().slice(0,10)===iso; }
 /* A biblioteca de planilhas (cerca de 1 MB) só é baixada quando alguém importa um arquivo. */
 function comXLSX(ok){
@@ -1483,9 +1514,12 @@ function lerPlanilha(arq){
   var rd = new FileReader();
   rd.onload = function(){
     try{
-      var wb = XLSX.read(new Uint8Array(rd.result), {type:'array'});
+      /* CSV: datas ficam como texto (raw), senão a biblioteca as lê no padrão americano, mês antes do dia. */
+      var wb = XLSX.read(new Uint8Array(rd.result), {type:'array', raw:/\.csv$/i.test(arq.name)});
+      var em1904 = !!(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904);
       var ws = wb.Sheets[wb.SheetNames[0]];
       var linhas = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:'', dateNF:'yyyy-mm-dd'});
+      var valores = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
       var cab = -1, col = {};
       for(var i=0;i<Math.min(linhas.length,15) && cab<0;i++){
         var tmp = {};
@@ -1506,7 +1540,7 @@ function lerPlanilha(arq){
       linhas.slice(cab+1).forEach(function(l, k){
         var g = function(key){ return col[key]===undefined ? '' : String(l[col[key]]||'').trim(); };
         if(!l.some(function(x){ return String(x).trim(); })) return;
-        var o = {nome:g('nome'), nasc:parseData(g('nasc')), turma:g('turma'), periodo:g('periodo'), ano:g('ano'), educadora:g('educadora'), ident:g('ident')};
+        var o = {nome:g('nome'), nasc:dataCelula((valores[cab+1+k]||[])[col.nasc], g('nasc'), em1904), turma:g('turma'), periodo:g('periodo'), ano:g('ano'), educadora:g('educadora'), ident:g('ident')};
         var linha = cab+2+k, status='novo', motivo='';
         if(!o.nome) { status='erro'; motivo='sem nome'; }
         else if(!o.nasc || o.nasc>hojeISO()) { status='erro'; motivo='data inválida'; }
@@ -1579,7 +1613,7 @@ function criarSessaoRapida(cid){
   if(aberta){ irPara('#rapida/'+aberta.id); return; }
   var sid = uid('S');
   DB.sessoes.push({id:sid, data:hojeISO(), atividadeId:atividade().id, turma:c.turma||'', periodo:c.periodo||'', ano:DB.config.anoLetivo, profissional:DB.config.profissional||'', modalidade:'individual', criadoEm:new Date().toISOString(), criancas:[cid], registros:{}});
-  if(salvar()) location.hash = '#rapida/'+sid;
+  if(salvar()) location.hash = '#rapida/'+sid; else DB.sessoes.pop();
 }
 
 function linhaRapida(s, cid, r, item, n){

@@ -156,6 +156,82 @@ test('lembrete de cópia aparece com avaliações e some depois de baixar', asyn
   await p.waitForSelector('text=Baixar cópia agora', { state: 'detached' });
 });
 
+test('dados ilegíveis: baixar entrega o conteúdo original e não conta como cópia', async (t) => {
+  const { p } = await abrir(t, '{corrompido', '#config');
+  const [arquivo] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=exportar]')]);
+  assert.equal(fs.readFileSync(await arquivo.path(), 'utf8'), '{corrompido');
+  assert.equal(await p.evaluate(() => localStorage.getItem('ipc-copia-v1')), null);
+});
+
+test('baixar cópia não apaga o que está sendo digitado em Configurações', async (t) => {
+  const { p } = await abrir(t, base(), '#config');
+  await p.fill('[name=prof]', 'Ainda não salvo');
+  await Promise.all([p.waitForEvent('download'), p.click('[data-act=exportar]')]);
+  assert.equal(await p.inputValue('[name=prof]'), 'Ainda não salvo');
+});
+
+test('digitar a data da avaliação pelo teclado grava a data digitada', async (t) => {
+  const { p } = await abrir(t, base([sessao('S1', ['A1'])]), '#sessao/S1', { locale: 'pt-BR' });
+  await p.focus('[data-set=dataSessao]');
+  await p.keyboard.type('05112025'); // ordem do campo: dia, mês, ano
+  const campo = await p.inputValue('[data-set=dataSessao]');
+  assert.match(campo, /^2025-(11-05|05-11)$/);
+  assert.equal((await gravado(p)).sessoes[0].data, campo);
+});
+
+test('criança avaliada em outra aba não pode ser removida pela tela antiga', async (t) => {
+  const { p, ctx } = await abrir(t, base(), '#criancas');
+  const p2 = await ctx.newPage(); await p2.goto(URL_APP + '#nova');
+  await p2.click('[data-act=rapidaCriar][data-c=A1]'); await p2.waitForSelector('.linha-rapida');
+  await p.waitForFunction(() => DB.sessoes.length === 1);
+  await p.click('[data-act=removerCrianca][data-c=A1]');
+  assert.equal((await gravado(p)).criancas.length, 2);
+});
+
+test('id malicioso em uma cópia é recusado; registro incompleto é completado', async (t) => {
+  const mau = base(); mau.criancas[0].id = 'z"><img src=x onerror=window.invadido=1>';
+  const { p } = await abrir(t, base(), '#config');
+  await p.setInputFiles('[data-set=restaurar]', copia(mau));
+  await p.waitForSelector('text=Nada foi alterado');
+  await p.setInputFiles('[data-set=restaurar]', copia(base([sessao('S1', ['A1'], { A1: {} })])));
+  await p.waitForSelector('text=Cópia restaurada');
+  await p.goto(URL_APP + '#inicio');
+  await p.waitForSelector('text=Avaliar uma criança');
+});
+
+test('outra aba grava dados corrompidos: esta aba mantém os seus', async (t) => {
+  const { p, ctx } = await abrir(t, base(), '#inicio');
+  const p2 = await ctx.newPage(); await p2.goto(URL_APP);
+  await p2.evaluate((k) => localStorage.setItem(k, '{ruim'), KEY);
+  await p.waitForSelector('text=Outra aba gravou dados ilegíveis');
+  assert.equal(await p.evaluate(() => DB.criancas.length), 2);
+});
+
+test('sem espaço para gravar, nenhuma avaliação fantasma é aberta', async (t) => {
+  const { p } = await abrir(t, base(), '#nova');
+  await p.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('cheio'); }; });
+  for (let i = 0; i < 2; i++) await p.click('[data-act=rapidaCriar][data-c=A1]');
+  assert.equal(await p.evaluate(() => location.hash + DB.sessoes.length), '#nova0');
+});
+
+// O app usa a versão 0.20.3 (CDN); aqui vai a do npm, só para gerar e ler o arquivo de teste.
+test('importar planilha: dia e mês do nascimento não se invertem (Excel, Excel 1904, texto e CSV)', async (t) => {
+  const X = require('xlsx');
+  const linhas = [['Nome completo', 'Data de nascimento', 'Turma'], ['Caio Teste', { t: 'n', v: 44260, z: 'm/d/yy' }, 'V'], [], ['Dora Teste', '05/03/2021', 'V'], ['Eva Teste', { t: 'n', v: 44260, z: 'dd/mm/yyyy' }, 'V'], ['Erro Teste', '31/02/2021', 'V']];
+  const xlsx = (em1904) => {
+    const ws = X.utils.aoa_to_sheet(linhas.map((l) => l.map((c) => (em1904 && c.v ? { ...c, v: c.v - 1462 } : c))));
+    return X.write({ SheetNames: ['a'], Sheets: { a: ws }, Workbook: { WBProps: { date1904: em1904 } } }, { type: 'buffer', bookType: 'xlsx' });
+  };
+  const csv = Buffer.from('Nome,Nascimento,Turma\nCaio Teste,05/03/2021,V\nDora Teste,5/3/21,V\nEva Teste,2021-03-05,V\nErro Teste,31/02/2021,V\n');
+  for (const [name, buffer] of [['a.xlsx', xlsx(false)], ['b.xlsx', xlsx(true)], ['c.csv', csv]]) {
+    const { p } = await abrir(t, base(), '#criancas');
+    await p.addScriptTag({ path: require.resolve('xlsx/dist/xlsx.full.min.js') });
+    await p.setInputFiles('[data-set=importar]', { name, mimeType: 'application/octet-stream', buffer });
+    await p.waitForSelector('text=Prévia da importação');
+    assert.deepEqual(await p.evaluate(() => S.imp.itens.map((i) => i.o.nasc)), ['2021-03-05', '2021-03-05', '2021-03-05', ''], name);
+  }
+});
+
 const TELAS = ['inicio', 'nova', 'criancas', 'rapida/S1/A1', 'relatorios', 'relatorio/S1/A1', 'sessao/S1', 'mais', 'atividades', 'atividades/we-will-rock-you', 'planos', 'calendario', 'turma', 'evolucao', 'avaliacoes', 'cartoes', 'config'];
 for (const [nome, viewport] of [['celular', { width: 360, height: 740 }], ['tablet', { width: 820, height: 1180 }], ['computador', { width: 1366, height: 768 }]]) {
   test(`todas as telas no ${nome}: sem erro, sem rolagem lateral e sem falha grave de acessibilidade`, async (t) => {
