@@ -1,0 +1,7 @@
+{
+  "name": "avaliacao-psicomotora",
+  "private": true,
+  "description": "Só para os testes: o app é o index.html e não precisa de build.",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "axe-core": "^4.14.1", "playwright": "^1.65.2" }
+}

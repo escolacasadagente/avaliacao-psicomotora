@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Avaliação Psicomotora</title>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <meta name="description" content="Registro e acompanhamento do desenvolvimento psicomotor infantil. Uso pedagógico e observacional.">
 <meta name="theme-color" content="#2E3192">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,7 +25,7 @@ header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;pad
 .nav a{font-size:13px;color:var(--azul);text-decoration:none;padding:5px 9px;border-radius:99px;border:1px solid transparent}
 .nav a:hover{background:var(--azul-cl)}
 .nav a.on{background:var(--azul);color:#fff}
-main{padding:16px 0 40px}
+main.wrap{padding-top:16px;padding-bottom:24px}
 h1{font-size:21px;margin:0 0 4px;color:var(--azul)}
 h2{font-size:16px;margin:0 0 10px;color:var(--azul-esc)}
 h3{font-size:15px;margin:0 0 4px}
@@ -143,7 +142,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 24px;color:var(--suave);fon
 @media print{
   header.top,.noprint,.toast,footer,.abas,.acoes-noprint{display:none!important}
   body{background:#fff}
-  main{padding:0}
+  main.wrap{padding:0}
   section.card{box-shadow:none;border:0;padding:0}
   .cartoes{grid-template-columns:repeat(3,1fr)}
   .cartao{break-inside:avoid;border-color:#333}
@@ -157,6 +156,13 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 24px;color:var(--suave);fon
 .num.sel.c-no{background:#ECECEC;border-color:#8A8A8A;color:#444}
 .linha-rapida{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--linha)}
 .linha-rapida .nums{display:flex;gap:6px;flex-wrap:wrap}
+.campos>*,.acoes>label,.crianca-linha .info{min-width:0;max-width:100%}
+label>select,label>input[type=text],label>input[type=search],label>input[type=file]:not(.arq){width:100%;min-width:0}
+summary{padding:4px 0}
+.arq{position:absolute;width:1px;height:1px;opacity:0;padding:0;border:0;overflow:hidden}
+label.btn{position:relative}
+label.btn:focus-within{outline:3px solid var(--azul);outline-offset:2px}
+.fixo{position:sticky;bottom:0;background:var(--fundo);padding:10px 0}
 .big{min-height:52px;font-size:17px;padding:12px 18px}
 .big-card{min-height:118px;justify-content:center;text-align:center;align-items:center}
 .big-card .ic{font-size:30px}
@@ -165,8 +171,9 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 24px;color:var(--suave);fon
   .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--linha);justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));margin:0;z-index:5;flex-wrap:nowrap;overflow:visible;width:auto;box-shadow:0 -2px 10px rgba(20,22,60,.08)}
   .nav a{flex:1;text-align:center;font-size:12.5px;padding:8px 4px;border-radius:10px;white-space:nowrap}
   .nav a.on{background:var(--azul);color:#fff}
-  main{padding-bottom:96px}
+  footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
   .num{min-width:46px;min-height:46px}
+  .fixo{bottom:62px}
 }
 </style>
 </head>
@@ -190,7 +197,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 24px;color:var(--suave);fon
     </nav>
   </div>
 </header>
-<main id="main" class="wrap" aria-live="polite"></main>
+<main id="main" class="wrap"></main>
 <footer>Finalidade exclusivamente pedagógica e observacional. Não emite diagnóstico clínico nem classificação. Os dados ficam guardados neste aparelho; faça cópias de segurança em Configurações.</footer>
 <div id="toast" class="toast" role="status"></div>
 
@@ -306,12 +313,32 @@ function vazio(){
 function carregar(){
   try{
     var t = localStorage.getItem(KEY);
-    if(t){ var d = JSON.parse(t); return Object.assign(vazio(), d); }
+    if(t){
+      var d = normalizar(JSON.parse(t));
+      if(d) return d;
+      OK_LEITURA = false;
+    }
   }catch(e){
     OK_LEITURA = false;
   }
   return vazio();
 }
+/* Confere a estrutura dos dados lidos (do navegador ou de uma cópia). Devolve null se não forem desta plataforma. */
+function normalizar(d){
+  function objeto(x){ return !!x && typeof x==='object' && !Array.isArray(x); }
+  if(!objeto(d) || !Array.isArray(d.criancas) || !Array.isArray(d.sessoes)) return null;
+  if(!d.criancas.every(function(c){ return objeto(c) && c.id && c.nome; })) return null;
+  if(!d.sessoes.every(function(s){ return objeto(s) && s.id && Array.isArray(s.criancas) && objeto(s.registros); })) return null;
+  var base = vazio(), out = Object.assign({}, base, d);
+  if(!Array.isArray(out.planos)) out.planos = [];
+  if(!Array.isArray(out.cartoes)) out.cartoes = [];
+  out.config = Object.assign(base.config, objeto(d.config) ? d.config : {});
+  if(!objeto(out.config.musica)) out.config.musica = {};
+  return out;
+}
+/* Só imagens embutidas ou links http(s) entram no HTML, mesmo que venham de um arquivo restaurado. */
+function imagemSegura(u){ return /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(u||'') ? u : ''; }
+function linkSeguro(u){ return /^https?:\/\//i.test(u||'') ? u : ''; }
 var DB = carregar();
 var S = {ui:{}, f:{}, nova:null, imp:null, editCid:null, planoRascunho:null, evoCid:null, toastT:null, forceTop:false};
 
@@ -320,6 +347,23 @@ function salvar(){
   try{ localStorage.setItem(KEY, JSON.stringify(DB)); return true; }
   catch(e){ toast('Não foi possível gravar (espaço do navegador cheio). Faça uma cópia de segurança.'); return false; }
 }
+/* Troca todos os dados (restaurar ou apagar). Se a gravação falhar, volta ao que estava.
+   Funciona também quando os dados antigos estão ilegíveis: é a saída indicada na mensagem de erro. */
+function trocarBase(novo){
+  var antes = DB, okAntes = OK_LEITURA;
+  DB = novo; OK_LEITURA = true;
+  if(!salvar()){ DB = antes; OK_LEITURA = okAntes; return false; }
+  S.ui = {}; S.f = {}; S.nova = null; S.imp = null; S.editCid = null; S.planoRascunho = null; S.evoCid = null;
+  return true;
+}
+/* Outra aba gravou: usa os dados novos, para esta aba não apagar o que foi feito lá. */
+window.addEventListener('storage', function(ev){
+  if(ev.key!==KEY && ev.key!==null) return;
+  OK_LEITURA = true; DB = carregar();
+  var ativo = document.activeElement;
+  var digitando = ativo && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName);
+  if(!digitando && !document.querySelector('form[data-form]')) render();
+});
 function confirmarSalvo(){ toast('Salvo às '+agoraTxt()); }
 
 /* ==================== Utilidades ==================== */
@@ -350,7 +394,7 @@ function idadeTxt(c, ref){ var i=idadeEm(c.nasc, ref); return i ? i.txt : 'idade
 
 function fotoHtml(c, grande){
   var cls = 'foto'+(grande?' g':'');
-  if(c && c.foto) return '<span class="'+cls+'"><img alt="Foto de '+esc(c.nome)+'" src="'+c.foto+'"></span>';
+  if(c && imagemSegura(c.foto)) return '<span class="'+cls+'"><img alt="Foto de '+esc(c.nome)+'" src="'+c.foto+'"></span>';
   var ini = c ? String(c.nome).split(/\s+/).slice(0,2).map(function(p){ return p.charAt(0); }).join('').toUpperCase() : '?';
   return '<span class="'+cls+'" aria-label="Sem foto" title="Sem foto">'+esc(ini)+'</span>';
 }
@@ -572,8 +616,7 @@ VIEWS.criancas = function(){
   var turmas = unicos(DB.criancas.map(function(x){ return x.turma; })).sort();
   var periodos = unicos(DB.criancas.map(function(x){ return x.periodo; })).sort();
   var lista = DB.criancas.filter(function(x){
-    var b = norm(x.nome).indexOf(norm(F.busca))>=0;
-    return b && (!F.turma || x.turma===F.turma) && (!F.periodo || x.periodo===F.periodo);
+    return (!F.turma || x.turma===F.turma) && (!F.periodo || x.periodo===F.periodo);
   }).sort(ordenaNome);
   var imp = S.imp;
   var impHtml = '';
@@ -604,20 +647,20 @@ VIEWS.criancas = function(){
     '<div class="acoes" style="margin-top:10px"><button type="submit" class="pri">'+(E?'Salvar alterações':'Adicionar criança')+'</button>'+(E?'<button type="button" data-act="cancelarEdicao">Cancelar edição</button>':'')+'</div></form></section>'+
   '<section class="card"><h2>Importar planilha (Excel ou CSV)</h2>'+
     '<p class="progressoTxt">Colunas aceitas: <b>Nome completo</b>, <b>Data de nascimento</b>, <b>Turma</b>, <b>Período</b>, <b>Ano letivo</b>, <b>Educadora</b> e <b>Identificador</b> (opcional). Datas em dd/mm/aaaa. Quem já estiver cadastrado (mesmo identificador, ou mesmo nome e nascimento) não é duplicado.</p>'+
-    '<label class="btn" style="width:max-content">Escolher planilha<input type="file" accept=".xlsx,.xls,.csv" data-set="importar" style="display:none"></label>'+
+    '<label class="btn" style="width:max-content">Escolher planilha<input type="file" accept=".xlsx,.xls,.csv" data-set="importar" class="arq"></label>'+
     (impHtml||'')+
   '</section>'+
-  '<section class="card"><h2>Crianças cadastradas ('+DB.criancas.length+')</h2>'+
+  '<section class="card" id="lista-criancas"><h2>Crianças cadastradas ('+DB.criancas.length+')</h2>'+
     '<div class="campos" style="margin-bottom:10px">'+
-      '<label>Buscar<input type="search" data-ui="cr.busca" value="'+esc(F.busca)+'" placeholder="Nome"></label>'+
+      '<label>Buscar<input type="search" data-busca-cr="1" value="'+esc(F.busca)+'" placeholder="Nome"></label>'+
       '<label>Turma<select data-ui="cr.turma"><option value="">Todas</option>'+turmas.map(function(t){ return '<option'+(F.turma===t?' selected':'')+'>'+esc(t)+'</option>'; }).join('')+'</select></label>'+
       '<label>Período<select data-ui="cr.periodo"><option value="">Todos</option>'+periodos.map(function(t){ return '<option'+(F.periodo===t?' selected':'')+'>'+esc(t)+'</option>'; }).join('')+'</select></label>'+
     '</div>'+
     (lista.length ? lista.map(function(x){
       var usada = DB.sessoes.some(function(s){ return s.criancas.indexOf(x.id)>=0; });
-      return '<div class="crianca-linha">'+fotoHtml(x)+
+      return '<div class="crianca-linha" data-nome="'+esc(x.nome)+'"'+(norm(x.nome).indexOf(norm(F.busca))>=0?'':' style="display:none"')+'>'+fotoHtml(x)+
         '<div class="info"><b>'+esc(x.nome)+'</b><small>'+esc(idadeTxt(x,hojeISO()))+' · nascimento '+esc(brData(x.nasc))+' · '+esc(x.turma)+' · '+esc(x.periodo||'—')+(x.educadora?' · '+esc(x.educadora):'')+'</small></div>'+
-        '<div class="acoes"><label class="btn mini" style="min-height:28px">Foto<input type="file" accept="image/*" data-set="foto" data-c="'+x.id+'" style="display:none"></label>'+
+        '<div class="acoes"><label class="btn mini" style="min-height:28px">Foto<input type="file" accept="image/*" data-set="foto" data-c="'+x.id+'" class="arq"></label>'+
         '<button type="button" class="mini" data-act="editarCrianca" data-c="'+x.id+'">Editar</button>'+
         (usada ? '' : '<button type="button" class="mini" data-act="removerCrianca" data-c="'+x.id+'">Remover</button>')+'</div></div>';
     }).join('') : '<p class="vazio">Nenhuma criança encontrada.</p>')+
@@ -629,7 +672,7 @@ VIEWS.atividades = function(args){
   if(args[0]){
     var a = ATIVIDADES.find(function(x){ return x.id===args[0]; });
     if(!a) return '<p>Atividade não encontrada.</p>';
-    var link = DB.config.musica[a.id] || '';
+    var link = linkSeguro(DB.config.musica[a.id]);
     return '<p><a href="#atividades">← Biblioteca de atividades</a></p>'+
     '<h1>'+esc(a.nome)+'</h1><p class="lead">Faixa etária: '+esc(a.faixa)+' · Função investigada: '+esc(a.funcao)+'</p>'+
     '<section class="card"><h2>Orientação à professora</h2>'+
@@ -667,7 +710,7 @@ VIEWS.avaliacoes = function(){
   var ss = DB.sessoes.slice().sort(function(a,b){ return String(b.data).localeCompare(String(a.data)); });
   var nomes = {'individual':'Individual','indicador':'Por indicador','tabela':'Tabela'};
   return '<h1>Avaliações realizadas</h1><p class="lead">O histórico é preservado: avaliações não são apagadas. Para uma reavaliação, abra a turma e crie uma nova avaliação, sem preencher as respostas anteriores.</p>'+
-  (ss.length ? '<div class="tabela"><table><thead><tr><th>Data</th><th>Atividade</th><th>Turma</th><th>Modalidade</th><th>Crianças</th><th>Situação</th><th></th></tr></thead><tbody>'+
+  (ss.length ? '<div class="tabela" tabindex="0"><table><thead><tr><th>Data</th><th>Atividade</th><th>Turma</th><th>Modalidade</th><th>Crianças</th><th>Situação</th><th></th></tr></thead><tbody>'+
     ss.map(function(s){
       var st = sessaoStatus(s), p = progressoSessao(s);
       return '<tr><td>'+esc(brData(s.data))+'</td><td>'+esc(atividade().nome)+'</td><td>'+esc(s.turma)+'</td><td>'+esc(nomes[s.modalidade]||'')+'</td><td>'+s.criancas.length+' ('+p.finalizadas+' finalizadas)</td>'+
@@ -679,8 +722,10 @@ VIEWS.avaliacoes = function(){
 function abrirSessao(sid, cid){
   var s = sessaoOf(sid); if(!s) return;
   S.ui = {sid:sid, modo:s.modalidade||'individual', idx:Math.max(0,s.criancas.indexOf(cid)), aba:'geral', ind:'resposta', tabela:'geral', sintese:cid||null};
-  location.hash = '#sessao/'+sid;
+  irPara('#sessao/'+sid);
 }
+/* Muda de tela; se já estiver nela, redesenha (o navegador não avisa quando o endereço não muda). */
+function irPara(h){ if(location.hash===h){ S.forceTop = true; render(); } else location.hash = h; }
 VIEWS.sessao = function(args){
   var s = sessaoOf(args[0]);
   if(!s) return '<p>Avaliação não encontrada.</p>';
@@ -695,10 +740,10 @@ VIEWS.sessao = function(args){
         '<label>Data da avaliação<input type="date" value="'+esc(s.data)+'" data-set="dataSessao" data-s="'+s.id+'"></label>'+
         '<label>Profissional<input type="text" value="'+esc(s.profissional||'')+'" data-set="profSessao" data-s="'+s.id+'"></label>'+
       '</div></div>'+
-      '<div class="barra" aria-label="Progresso"><i style="width:'+p.pct+'%"></i></div>'+
+      '<div class="barra"><i style="width:'+p.pct+'%"></i></div>'+
       '<p class="progressoTxt">'+p.feitos+' de '+p.total+' respostas ('+p.pct+'%) · '+p.finalizadas+' de '+s.criancas.length+' crianças finalizadas. Salvamento automático.</p>'+
-      '<div class="abas noprint" role="tablist" style="margin:8px 0 0">'+modos.map(function(m){
-        return '<button type="button" class="aba'+(U.modo===m[0]?' on':'')+'" data-act="modo" data-m="'+m[0]+'" data-s="'+s.id+'">'+m[1]+'</button>';
+      '<div class="abas noprint" style="margin:8px 0 0">'+modos.map(function(m){
+        return '<button type="button" class="aba'+(U.modo===m[0]?' on':'')+'" aria-pressed="'+(U.modo===m[0])+'" data-act="modo" data-m="'+m[0]+'" data-s="'+s.id+'">'+m[1]+'</button>';
       }).join('')+'</div>'+
     '</section>';
   if(U.sintese) return cabeca + viewSintese(s, U.sintese);
@@ -756,7 +801,7 @@ function blocoIndividual(s){
       '<p class="progressoTxt" style="margin:0">'+esc(idadeTxt(c,s.data))+' na data da avaliação · '+meu+' · '+esc(c.turma||'')+' · '+esc(c.periodo||'')+'</p>'+
       '<p class="progressoTxt" style="margin:2px 0 0"><span class="selo '+(r.status==='finalizada'?'s-ok':'s-pe')+'">'+(r.status==='finalizada'?'Finalizada':'Rascunho')+'</span>'+(r.atualizado?' · último salvamento às '+esc(r.atualizado):'')+'</p></div>'+
     '</div>'+
-    '<div class="abas" role="tablist" style="margin:10px 0 0"><button type="button" class="aba'+(fe?' on':'')+'" data-act="aba" data-a="geral">Ficha geral ('+(tot-pend.length)+'/'+tot+')</button><button type="button" class="aba'+(!fe?' on':'')+'" data-act="aba" data-a="espaco">Ficha específica: espaço-temporal ('+(totE-pendE.length)+'/'+totE+')</button></div>'+
+    '<div class="abas" style="margin:10px 0 0"><button type="button" class="aba'+(fe?' on':'')+'" aria-pressed="'+fe+'" data-act="aba" data-a="geral">Ficha geral ('+(tot-pend.length)+'/'+tot+')</button><button type="button" class="aba'+(!fe?' on':'')+'" aria-pressed="'+!fe+'" data-act="aba" data-a="espaco">Ficha específica: espaço-temporal ('+(totE-pendE.length)+'/'+totE+')</button></div>'+
     (fe ? (pend.length ? '<p class="progressoTxt">Pendentes: '+esc(pend.join('; '))+'.</p>' : '<p class="progressoTxt">Todos os indicadores desta ficha têm resposta.</p>')
         : (pendE.length ? '<p class="progressoTxt">Pendentes: '+esc(pendE.join('; '))+'.</p>' : '<p class="progressoTxt">Todos os itens desta ficha têm resposta.</p>'))+
   '</section>';
@@ -785,7 +830,7 @@ function blocoIndividual(s){
     '</div></div>';
   }
   var ultima = n===U.idx+1;
-  var botoes = '<div class="acoes" style="position:sticky;bottom:0;background:var(--fundo);padding:10px 0;border-top:1px solid var(--linha)">'+
+  var botoes = '<div class="acoes fixo" style="border-top:1px solid var(--linha)">'+
     '<button type="button" data-act="salvarRasc" data-s="'+s.id+'" data-c="'+cid+'">Salvar rascunho</button>'+
     '<button type="button" data-act="anterior" '+(U.idx===0?'disabled':'')+'>← Voltar à criança anterior</button>'+
     '<button type="button" data-act="proxima" data-s="'+s.id+'" data-c="'+cid+'"'+(ultima?' disabled':'')+'>Salvar e próxima criança →</button>'+
@@ -860,7 +905,7 @@ function blocoTabela(s){
     '<div class="abas" style="margin-bottom:8px"><button type="button" class="aba'+(mode==='geral'?' on':'')+'" data-act="tabelaModo" data-m="geral">Ficha geral</button><button type="button" class="aba'+(mode==='espaco'?' on':'')+'" data-act="tabelaModo" data-m="espaco">Ficha específica</button></div>'+
     ajudaLegenda()+
     '<p class="progressoTxt">Use os números para responder (passe o cursor ou toque e segure para ver o texto de cada opção). Células com borda tracejada estão pendentes. Nada é preenchido automaticamente.</p>'+
-    '<div class="tabela"><table class="mx"><thead><tr><th>Criança</th>'+cab+'</tr></thead><tbody>'+linhas+'</tbody></table></div>'+
+    '<div class="tabela" tabindex="0"><table class="mx"><thead><tr><th>Criança</th>'+cab+'</tr></thead><tbody>'+linhas+'</tbody></table></div>'+
     '<details style="margin-top:10px;font-size:13px"><summary style="cursor:pointer;color:var(--azul);font-weight:700">Legenda dos números</summary><ul style="padding-left:18px">'+legendaTxt+'</ul></details>'+
   '</section>';
 }
@@ -899,6 +944,7 @@ function viewSintese(s, cid){
   }
   return '<section class="card"><div style="display:flex;gap:12px;align-items:center">'+fotoHtml(c)+'<div><h2 style="margin:0">Síntese: '+esc(c.nome)+'</h2><p class="progressoTxt" style="margin:0">'+esc(idadeTxt(c,s.data))+' · '+esc(brData(s.data))+' · '+esc(s.profissional||'profissional não informado')+'</p></div></div>'+
     '<div class="acoes" style="margin-top:10px"><button type="button" data-act="voltarRegistro" data-s="'+s.id+'" data-c="'+cid+'">← Voltar ao registro</button>'+
+      (r.status==='finalizada' ? '<a class="btn" href="#relatorio/'+s.id+'/'+cid+'">Ver relatório</a>' : '')+
       '<span class="selo '+(r.status==='finalizada'?'s-ok':'s-pe')+'">'+(r.status==='finalizada'?'Finalizada':'Rascunho')+'</span></div></section>'+
   '<p class="lead">Esta síntese descreve apenas as respostas registradas. Não é um percentual de desenvolvimento psicomotor. As duas fichas são apresentadas separadamente.</p>'+
   bloco(res.e, 'Ficha específica: estruturação espaço-temporal', null)+
@@ -945,7 +991,7 @@ VIEWS.evolucao = function(){
     '<div><b style="font-size:15px">'+(proxima?esc(brData(proxima)):'—')+'</b><span>Próxima reavaliação</span></div>'+
     '<div><b>'+regs.length+'</b><span>Avaliações finalizadas</span></div>'+
     '<div><b>'+planos.filter(function(p){ return p.status!=='Concluído'; }).length+'</b><span>Planos em aberto</span></div></div>';
-  var hist2 = '<section class="card"><h2>Histórico de avaliações</h2>'+(hist.length ? '<div class="tabela"><table><thead><tr><th>Data</th><th>Situação da criança</th><th>Modalidade</th><th></th></tr></thead><tbody>'+hist.map(function(s){
+  var hist2 = '<section class="card"><h2>Histórico de avaliações</h2>'+(hist.length ? '<div class="tabela" tabindex="0"><table><thead><tr><th>Data</th><th>Situação da criança</th><th>Modalidade</th><th></th></tr></thead><tbody>'+hist.map(function(s){
       var r = s.registros[c.id];
       var st = r ? (r.status==='finalizada'?'<span class="selo s-ok">Finalizada</span>':'<span class="selo s-pe">Rascunho</span>') : '<span class="selo s-cz">Não iniciada</span>';
       return '<tr><td>'+esc(brData(s.data))+'</td><td>'+st+'</td><td>'+esc(s.modalidade)+'</td><td>'+(r?'<button type="button" class="mini" data-act="abrirSintese" data-s="'+s.id+'" data-c="'+c.id+'">Abrir</button>':'')+'</td></tr>';
@@ -1019,7 +1065,7 @@ function tabelaComparacao(c, regs){
     }).join('');
     linhas += '<tr><td>'+esc(it.nome)+'</td>'+celulas+'</tr>';
   });
-  return '<div class="tabela"><table><thead><tr><th>Indicador</th>'+cols.map(function(col){ return '<th>'+esc(brData(col.s.data))+'</th>'; }).join('')+'</tr></thead><tbody>'+linhas+'</tbody></table></div>'+
+  return '<div class="tabela" tabindex="0"><table><thead><tr><th>Indicador</th>'+cols.map(function(col){ return '<th>'+esc(brData(col.s.data))+'</th>'; }).join('')+'</tr></thead><tbody>'+linhas+'</tbody></table></div>'+
     '<p class="progressoTxt" style="margin-top:8px">Legenda: ▲ mudou para categoria acima · ▼ mudou para categoria abaixo (não é regressão automática; veja as evidências) · = manteve · ◌ precisa de nova observação · ⚠ condições de aplicação diferentes. Compare somente os mesmos indicadores e instrumentos.</p>';
 }
 
@@ -1093,7 +1139,7 @@ VIEWS.turma = function(){
     (maisAut.length ? maisAut.map(function(o){ return '<p style="margin:4px 0">'+esc(o.x.nome)+' · '+String(Math.round(o.aut*1000)/10).replace('.',',')+'% com autonomia ('+o.obs+' observados)</p>'; }).join('') : '<p class="vazio">Dados insuficientes para síntese.</p>')+
   '</section>'+
   '<section class="card"><h2>Mapa visual de observações da turma</h2><p class="progressoTxt">Contagem de respostas por indicador. Serve para escolher o que explorar em atividades coletivas.</p>'+
-    '<div class="tabela"><table><thead><tr><th>Indicador</th><th>Com autonomia</th><th>Com apoio</th><th>Não realiza</th><th>Não observado</th><th>Pendentes</th></tr></thead><tbody>'+mapa+'</tbody></table></div></section>'+
+    '<div class="tabela" tabindex="0"><table><thead><tr><th>Indicador</th><th>Com autonomia</th><th>Com apoio</th><th>Não realiza</th><th>Não observado</th><th>Pendentes</th></tr></thead><tbody>'+mapa+'</tbody></table></div></section>'+
   '<section class="card"><h2>Reavaliações previstas</h2>'+(reav.length ? reav.sort(function(a,b){ return a.data.localeCompare(b.data); }).map(function(x){ var c=childOf(x.cid); return '<p style="margin:4px 0">'+esc(brData(x.data))+' · '+esc(c?c.nome:'(removida)')+'</p>'; }).join('') : '<p class="vazio">Nenhuma reavaliação futura registrada.</p>')+'</section>';
 };
 
@@ -1141,7 +1187,7 @@ VIEWS.calendario = function(){
   itens.forEach(function(x){ ultimo[x.cid] = x; });
   var lista = Object.keys(ultimo).map(function(k){ return ultimo[k]; }).sort(function(a,b){ return a.data.localeCompare(b.data); });
   return '<h1>Calendário de reavaliações</h1><p class="lead">Datas previstas em cada avaliação finalizada. Mostra a última data de cada criança.</p>'+
-  '<section class="card">'+(lista.length ? '<div class="tabela"><table><thead><tr><th>Data prevista</th><th>Criança</th><th>Turma</th><th>Situação</th></tr></thead><tbody>'+lista.map(function(x){
+  '<section class="card">'+(lista.length ? '<div class="tabela" tabindex="0"><table><thead><tr><th>Data prevista</th><th>Criança</th><th>Turma</th><th>Situação</th></tr></thead><tbody>'+lista.map(function(x){
     var c=childOf(x.cid)||{nome:'(removida)',turma:''};
     var st = x.data<hoje ? '<span class="selo s-pe">Atrasada</span>' : (x.data===hoje ? '<span class="selo s-ab">Hoje</span>' : '<span class="selo s-ok">Prevista</span>');
     return '<tr><td>'+esc(brData(x.data))+'</td><td>'+esc(c.nome)+'</td><td>'+esc(c.turma)+'</td><td>'+st+'</td></tr>';
@@ -1160,8 +1206,8 @@ VIEWS.cartoes = function(){
   '</form><p class="progressoTxt">As imagens ilustrativas ainda não foram enviadas; enquanto isso, o card mostra apenas o nome da posição.</p></section>'+
   '<div class="acoes noprint" style="margin-bottom:10px"><button type="button" data-act="imprimirCartoes"'+(cards.length?'':' disabled')+'>Imprimir ou salvar em PDF</button></div>'+
   '<section class="card"><div class="cartoes">'+(cards.length ? cards.map(function(c){
-    return '<div class="cartao">'+(c.img?'<img alt="'+esc(c.nome)+'" src="'+c.img+'">':'<div class="sem">Sem imagem</div>')+'<b>'+esc(c.nome)+'</b>'+(c.desc?'<small>'+esc(c.desc)+'</small>':'')+
-      '<div class="noprint" style="margin-top:6px"><label class="btn mini" style="min-height:28px">Trocar imagem<input type="file" accept="image/*" data-set="imgCartao" data-k="'+c.id+'" style="display:none"></label> <button type="button" class="mini" data-act="removerCartao" data-k="'+c.id+'">Remover</button></div></div>';
+    return '<div class="cartao">'+(imagemSegura(c.img)?'<img alt="'+esc(c.nome)+'" src="'+c.img+'">':'<div class="sem">Sem imagem</div>')+'<b>'+esc(c.nome)+'</b>'+(c.desc?'<small>'+esc(c.desc)+'</small>':'')+
+      '<div class="noprint" style="margin-top:6px"><label class="btn mini" style="min-height:28px">Trocar imagem<input type="file" accept="image/*" data-set="imgCartao" data-k="'+c.id+'" class="arq"></label> <button type="button" class="mini" data-act="removerCartao" data-k="'+c.id+'">Remover</button></div></div>';
   }).join('') : '<p class="vazio">Nenhum card cadastrado.</p>')+'</div></section>';
 };
 
@@ -1181,11 +1227,20 @@ VIEWS.config = function(){
     '<p class="progressoTxt" style="margin:0"><b>iPhone (Safari):</b> botão Compartilhar › "Adicionar à Tela de Início". Depois, abra pelo ícone. Depois do primeiro acesso, funciona sem internet.</p></section>'+
   '<section class="card"><h2>Cópia de segurança</h2><p class="progressoTxt">Os dados ficam guardados neste navegador. Faça uma cópia antes de trocar de computador ou limpar o navegador.</p>'+
     '<div class="acoes"><button type="button" class="pri" data-act="exportar">Baixar cópia (JSON)</button>'+
-    '<label class="btn">Restaurar de arquivo<input type="file" accept=".json,application/json" data-set="restaurar" style="display:none"></label>'+
+    '<label class="btn">Restaurar de arquivo<input type="file" accept=".json,application/json" data-set="restaurar" class="arq"></label>'+
     '<button type="button" data-act="limpar">Apagar todos os dados</button></div></section>';
 };
 
 /* ==================== Ações ==================== */
+var COPIA_KEY = 'ipc-copia-v1', DIAS_COPIA = 7;
+function lembreteCopia(){
+  if(!DB.sessoes.length) return '';
+  var ult = ''; try{ ult = localStorage.getItem(COPIA_KEY) || ''; }catch(e){ return ''; }
+  var dias = ult ? Math.round((new Date(hojeISO()+'T12:00:00') - new Date(ult+'T12:00:00'))/864e5) : null;
+  if(dias!==null && dias<DIAS_COPIA) return '';
+  return '<p class="aviso">'+(dias===null ? 'Ainda não há cópia de segurança destes dados.' : 'A última cópia de segurança foi há '+dias+' dias.')+
+    ' Eles ficam só neste aparelho. <button type="button" class="mini" data-act="exportar">Baixar cópia agora</button></p>';
+}
 var AVISO_KEY = 'ipc-aviso-v1';
 function avisoOk(){ try{ return localStorage.getItem(AVISO_KEY)==='1'; }catch(e){ return true; } }
 function avisoHtml(){
@@ -1194,13 +1249,24 @@ function avisoHtml(){
     '<p style="margin:0 0 10px">Use com autorização das famílias ou responsáveis e de acordo com a lei de proteção de dados pessoais (LGPD). O uso é pedagógico e observacional e não substitui avaliação profissional especializada.</p>'+
     '<button type="button" class="pri" data-act="aceitarAviso">Entendi</button></section>';
 }
+/* Identifica o botão ou campo em foco, para devolver o foco a ele depois de redesenhar a tela. */
+function chaveFoco(e){ return e && e.dataset && e.closest('#main') && (e.dataset.act || e.dataset.ui || e.dataset.set) ? JSON.stringify(Object.assign({}, e.dataset)) : ''; }
 function render(){
   var y = S.forceTop ? 0 : window.scrollY; S.forceTop = false;
   var parts = (location.hash || '#inicio').slice(1).split('/');
   var rota = parts[0];
   var fn = VIEWS[rota] || VIEWS.inicio;
+  var foco = chaveFoco(document.activeElement);
   document.getElementById('main').innerHTML = (avisoOk() ? '' : avisoHtml()) + fn(parts.slice(1));
-  document.querySelectorAll('.nav a').forEach(function(a){ a.classList.toggle('on', a.getAttribute('href')==='#'+rota); });
+  document.querySelectorAll('.nav a').forEach(function(a){
+    var on = a.getAttribute('href')==='#'+rota;
+    a.classList.toggle('on', on);
+    if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
+  });
+  if(foco){
+    var alvo = Array.prototype.find.call(document.querySelectorAll('#main [data-act],#main [data-ui],#main [data-set]'), function(e){ return chaveFoco(e)===foco; });
+    if(alvo) alvo.focus({preventScroll:true});
+  }
   window.scrollTo(0, y);
 }
 window.addEventListener('hashchange', function(){ S.forceTop = true; render(); });
@@ -1279,11 +1345,13 @@ document.addEventListener('click', function(ev){
     var u = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = u; link.download = 'Copia_Investigacao_Psicomotora_'+hojeISO()+'.json'; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(function(){ URL.revokeObjectURL(u); }, 60000);
+    try{ localStorage.setItem(COPIA_KEY, hojeISO()); }catch(e){}
+    toast('Cópia baixada. Guarde em um lugar seguro: ela tem dados das crianças.'); render();
     return;
   }
   if(a==='limpar'){
     if(!confirm('Apagar TODOS os dados desta plataforma neste navegador? Faça uma cópia antes. Esta ação não pode ser desfeita.')) return;
-    DB = vazio(); S.ui = {}; if(salvar()){ toast('Dados apagados.'); render(); }
+    if(trocarBase(vazio())){ toast('Dados apagados.'); render(); }
     return;
   }
 });
@@ -1328,15 +1396,17 @@ document.addEventListener('change', function(ev){
   if(d.set==='statusPlano'){ var p2b = DB.planos.find(function(x){ return x.id===d.p; }); if(!p2b) return; p2b.status = el.value; if(salvar()) { toast('Status atualizado.'); render(); } return; }
   if(d.set==='foto'){ var file=el.files[0]; el.value=''; if(!file) return; reduzirImagem(file, 260, function(url){ var c=childOf(d.c); if(!c) return; c.foto=url; if(salvar()) { toast('Foto salva.'); render(); } }); return; }
   if(d.set==='imgCartao'){ var f2=el.files[0]; el.value=''; if(!f2) return; reduzirImagem(f2, 600, function(url){ var k=DB.cartoes.find(function(x){ return x.id===d.k; }); if(!k) return; k.img=url; if(salvar()) render(); }); return; }
-  if(d.set==='importar'){ var arq=el.files[0]; el.value=''; if(arq) lerPlanilha(arq); return; }
+  if(d.set==='importar'){ var arq=el.files[0]; el.value=''; if(arq) comXLSX(function(){ lerPlanilha(arq); }); return; }
   if(d.set==='restaurar'){
     var rf = el.files[0]; el.value=''; if(!rf) return;
     var rd = new FileReader();
     rd.onload = function(){
       var obj; try{ obj = JSON.parse(rd.result); }catch(e){ toast('Arquivo inválido.'); return; }
       if(!obj || obj.app!=='investigacao-psicomotora' || !obj.dados){ toast('Este arquivo não é uma cópia desta plataforma.'); return; }
-      if(!confirm('Substituir os dados atuais pela cópia de '+brData((obj.criadoEm||'').slice(0,10))+'?')) return;
-      DB = Object.assign(vazio(), obj.dados); S.ui = {}; if(salvar()){ toast('Cópia restaurada.'); render(); }
+      var novo = normalizar(obj.dados);
+      if(!novo){ toast('Esta cópia está incompleta ou danificada. Nada foi alterado.'); return; }
+      if(!confirm('Substituir os dados atuais pela cópia de '+brData(String(obj.criadoEm||'').slice(0,10))+' ('+novo.criancas.length+' criança(s), '+novo.sessoes.length+' avaliação(ões))?')) return;
+      if(trocarBase(novo)){ toast('Cópia restaurada.'); render(); }
     };
     rd.readAsText(rf); return;
   }
@@ -1375,6 +1445,7 @@ function duplicada(o, ignorarId){
 function salvarCrianca(fd, f){
   var o = {nome:String(fd.get('nome')||'').trim(), nasc:String(fd.get('nasc')||''), turma:String(fd.get('turma')||'').trim(), periodo:String(fd.get('periodo')||'').trim(), ano:String(fd.get('ano')||'').trim(), educadora:String(fd.get('educadora')||'').trim(), ident:String(fd.get('ident')||'').trim()};
   if(!o.nome || !o.nasc || !o.turma){ toast('Preencha nome, data de nascimento e turma.'); return; }
+  if(o.nasc>hojeISO()){ toast('A data de nascimento está no futuro. Confira.'); return; }
   if(S.editCid){
     var c = childOf(S.editCid); if(!c) return;
     if(duplicada(o, S.editCid)){ toast('Já existe outra criança com este nome e nascimento, ou com este identificador.'); return; }
@@ -1390,10 +1461,23 @@ function salvarCrianca(fd, f){
 
 function parseData(v){
   v = String(v||'').trim();
-  if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return dataExiste(v) ? v : '';
   var m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
-  if(m){ var y = m[3].length===2 ? '20'+m[3] : m[3]; return y+'-'+p2(m[2])+'-'+p2(m[1]); }
+  if(m){ var y = m[3].length===2 ? '20'+m[3] : m[3]; var iso = y+'-'+p2(m[2])+'-'+p2(m[1]); return dataExiste(iso) ? iso : ''; }
   return '';
+}
+function dataExiste(iso){ var d = new Date(iso+'T12:00:00Z'); return !isNaN(d) && d.toISOString().slice(0,10)===iso; }
+/* A biblioteca de planilhas (cerca de 1 MB) só é baixada quando alguém importa um arquivo. */
+function comXLSX(ok){
+  if(window.XLSX){ ok(); return; }
+  toast('Preparando a leitura da planilha…');
+  var sc = document.createElement('script');
+  sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  sc.integrity = 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
+  sc.crossOrigin = 'anonymous';
+  sc.onload = ok;
+  sc.onerror = function(){ sc.remove(); toast('Para importar planilha é preciso internet. Conecte e tente de novo.'); };
+  document.head.appendChild(sc);
 }
 function lerPlanilha(arq){
   var rd = new FileReader();
@@ -1425,7 +1509,7 @@ function lerPlanilha(arq){
         var o = {nome:g('nome'), nasc:parseData(g('nasc')), turma:g('turma'), periodo:g('periodo'), ano:g('ano'), educadora:g('educadora'), ident:g('ident')};
         var linha = cab+2+k, status='novo', motivo='';
         if(!o.nome) { status='erro'; motivo='sem nome'; }
-        else if(!o.nasc) { status='erro'; motivo='data inválida'; }
+        else if(!o.nasc || o.nasc>hojeISO()) { status='erro'; motivo='data inválida'; }
         else if(!o.turma) { status='erro'; motivo='sem turma'; }
         else if(duplicada(o)) { status='repetida'; motivo='já cadastrada'; }
         else {
@@ -1477,7 +1561,6 @@ function salvarPlano(fd, f){
   if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
   if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(function(){}); }
   if(!OK_LEITURA){ toast('Não foi possível ler os dados salvos neste navegador. Os dados não serão alterados até que isso seja resolvido.'); }
-  render();
 })();
 
 /* ==================== Versão rápida ==================== */
@@ -1488,6 +1571,12 @@ function salvarPlano(fd, f){
 
 function criarSessaoRapida(cid){
   var c = childOf(cid); if(!c) return;
+  /* Toque duplo ou volta à lista: continua a avaliação de hoje ainda em rascunho, em vez de criar outra. */
+  var aberta = DB.sessoes.find(function(s){
+    var r = s.registros[cid];
+    return s.data===hojeISO() && s.criancas.length===1 && s.criancas[0]===cid && (!r || r.status!=='finalizada');
+  });
+  if(aberta){ irPara('#rapida/'+aberta.id); return; }
   var sid = uid('S');
   DB.sessoes.push({id:sid, data:hojeISO(), atividadeId:atividade().id, turma:c.turma||'', periodo:c.periodo||'', ano:DB.config.anoLetivo, profissional:DB.config.profissional||'', modalidade:'individual', criadoEm:new Date().toISOString(), criancas:[cid], registros:{}});
   if(salvar()) location.hash = '#rapida/'+sid;
@@ -1504,14 +1593,14 @@ function linhaRapida(s, cid, r, item, n){
     var cat = isG ? catGeral(k) : ESPACO_CAT[k];
     var val = isG ? k : cat;
     var sel = v===val;
-    return '<button type="button" class="num'+(sel?' sel '+CATS[cat].cls:'')+'" aria-pressed="'+sel+'" aria-label="'+esc(o)+'" data-act="'+act+'" data-s="'+s.id+'" data-c="'+cid+'" data-i="'+item.id+'" data-v="'+val+'">'+(k+1)+'</button>';
+    return '<button type="button" class="num'+(sel?' sel '+CATS[cat].cls:'')+'" aria-pressed="'+sel+'" aria-label="'+(k+1)+' '+esc(o)+'" data-act="'+act+'" data-s="'+s.id+'" data-c="'+cid+'" data-i="'+item.id+'" data-v="'+val+'">'+(k+1)+'</button>';
   }).join('');
   var selNO = v==='NO';
   botoes += '<button type="button" class="num'+(selNO?' sel c-no':'')+'" aria-pressed="'+selNO+'" aria-label="Não observado" data-act="'+act+'" data-s="'+s.id+'" data-c="'+cid+'" data-i="'+item.id+'" data-v="NO">–</button>';
   var legenda = opts.map(function(o,k){ return (k+1)+' '+o; }).join(' · ');
   var nome = isG ? item.nome : item.curto;
   return '<div class="linha-rapida"><div><b>'+n+'. '+esc(nome)+'</b> <span class="progressoTxt">— '+esc(atual)+'</span></div>'+
-    '<div class="nums">'+botoes+'</div><div class="progressoTxt" style="font-size:12px">'+esc(legenda)+' · – não observado</div></div>';
+    '<div class="nums" role="group" aria-label="'+esc(nome)+'">'+botoes+'</div><div class="progressoTxt" style="font-size:12px">'+esc(legenda)+' · – não observado</div></div>';
 }
 
 VIEWS.inicio = function(){
@@ -1522,15 +1611,15 @@ VIEWS.inicio = function(){
     else if(respondidos(r)>0) andamento.push({s:s, cid:cid});
   }); });
   var nomeDe = function(cid){ var c = childOf(cid); return c ? c.nome : '(removida)'; };
-  return '<h1>Início</h1><p class="lead">Toque nos números e o relatório sai pronto.</p>'+
+  return '<h1>Início</h1><p class="lead">Toque nos números e o relatório sai pronto.</p>'+lembreteCopia()+
     '<div class="grade" style="grid-template-columns:1fr 1fr">'+
       '<a class="atalho big-card" href="#nova"><span class="ic">✏️</span><b>Avaliar uma criança</b><small>Começar agora</small></a>'+
-      '<a class="atalho big-card" href="#relatorios"><span class="ic">📄</span><b>Relatórios</b><small>'+feitos.length+' prontos</small></a>'+
+      '<a class="atalho big-card" href="#relatorios"><span class="ic">📄</span><b>Relatórios</b><small>'+feitos.length+' pronto'+(feitos.length===1?'':'s')+'</small></a>'+
       '<a class="atalho big-card" href="#criancas"><span class="ic">👧</span><b>Crianças</b><small>'+DB.criancas.length+' cadastradas</small></a>'+
       '<a class="atalho big-card" href="#mais"><span class="ic">⋯</span><b>Mais</b><small>Planos, turma, cartões</small></a>'+
     '</div>'+
     (andamento.length ? '<section class="card" style="margin-top:14px"><h2>Continuar</h2>'+andamento.map(function(x){
-      return '<a class="atalho" href="#rapida/'+x.s.id+'" style="margin-bottom:8px"><b>'+esc(nomeDe(x.cid))+'</b><small>'+esc(brData(x.s.data))+' · '+respondidos(x.s.registros[x.cid])+' de '+TOTAL_ITENS+' respostas</small></a>';
+      return '<a class="atalho" href="#rapida/'+x.s.id+'/'+x.cid+'" style="margin-bottom:8px"><b>'+esc(nomeDe(x.cid))+'</b><small>'+esc(brData(x.s.data))+' · '+respondidos(x.s.registros[x.cid])+' de '+TOTAL_ITENS+' respostas</small></a>';
     }).join('')+'</section>' : '')+
     (!DB.criancas.length ? '<section class="card" style="margin-top:14px"><p class="vazio">Comece cadastrando as crianças em <a href="#criancas">Crianças</a>.</p></section>' : '');
 };
@@ -1548,7 +1637,7 @@ VIEWS.nova = function(){
 
 VIEWS.rapida = function(args){
   var s = sessaoOf(args[0]); if(!s) return '<p>Avaliação não encontrada.</p>';
-  var cid = s.criancas[0], c = childOf(cid) || {nome:'(removida)'}, r = reg(s, cid);
+  var cid = s.criancas.indexOf(args[1])>=0 ? args[1] : s.criancas[0], c = childOf(cid) || {nome:'(removida)'}, r = reg(s, cid);
   var p = respondidos(r);
   var linhasG = GERAIS.map(function(g,k){ return linhaRapida(s, cid, r, g, k+1); }).join('');
   var linhasE = ESPACO.map(function(e,k){ return linhaRapida(s, cid, r, e, k+1); }).join('');
@@ -1559,7 +1648,7 @@ VIEWS.rapida = function(args){
     '<section class="card"><h2>Espaço-temporal</h2>'+linhasE+'</section>'+
     '<section class="card"><details><summary style="cursor:pointer;color:var(--azul);font-weight:700">Observação geral (opcional)</summary>'+
       '<textarea data-txt="obsGeral" data-s="'+s.id+'" data-c="'+cid+'" style="margin-top:8px">'+esc(r.txt.obsGeral)+'</textarea></details></section>'+
-    '<div class="acoes" style="position:sticky;bottom:72px;background:var(--fundo);padding:10px 0"><button type="button" class="pri big" style="flex:1" data-act="concluirRapida" data-s="'+s.id+'" data-c="'+cid+'">Concluir e ver relatório</button></div>';
+    '<div class="acoes fixo"><button type="button" class="pri big" style="flex:1" data-act="concluirRapida" data-s="'+s.id+'" data-c="'+cid+'">Concluir e ver relatório</button></div>';
 };
 
 function relatorioBlocos(s, cid){
@@ -1584,12 +1673,13 @@ VIEWS.relatorio = function(args){
   var s = sessaoOf(args[0]); if(!s) return '<p>Relatório não encontrado.</p>';
   var cid = args[1] || s.criancas[0];
   var b = relatorioBlocos(s, cid), c = b.c, r = b.r;
-  return '<p><a href="#relatorios">← Relatórios</a></p>'+
+  return '<p class="noprint"><a href="#relatorios">← Relatórios</a></p>'+
     '<section class="card noprint"><div class="acoes">'+
       '<button type="button" class="pri big" data-act="copiarRelatorio">Copiar texto</button>'+
       '<button type="button" class="big" data-act="imprimir">Imprimir ou salvar PDF</button>'+
-      '<a class="btn big" href="#rapida/'+s.id+'">Editar respostas</a></div>'+
-      '<p class="progressoTxt" style="margin:8px 0 0">Relatório com IA: em breve. Para usar IA, é preciso decidir sobre consentimento das famílias e um serviço intermediário (veja a conversa).</p></section>'+
+      '<a class="btn big" href="#rapida/'+s.id+'/'+cid+'">Editar respostas</a>'+
+      '<button type="button" class="big" data-act="abrirSintese" data-s="'+s.id+'" data-c="'+cid+'">Completar análise e próxima data</button></div>'+
+      '<p class="progressoTxt" style="margin:8px 0 0">Em "Completar análise" você confirma as potencialidades, os pontos de atenção e a data da próxima avaliação que saem no relatório.</p></section>'+
     '<section class="card" id="texto-relatorio">'+
       '<h2>Relatório de observação</h2>'+
       '<p><b>Criança:</b> '+esc(c.nome)+' · '+esc(idadeTxt(c,s.data))+'</p>'+
@@ -1622,7 +1712,7 @@ VIEWS.relatorios = function(){
     return '<a class="atalho" href="'+href+'" style="margin-bottom:8px"><b>'+esc(c.nome)+'</b><small>'+esc(brData(x.s.data))+' · '+rotulo+'</small></a>';
   }
   return '<h1>Relatórios</h1><p class="lead">Toque em uma criança para ver, copiar ou imprimir o relatório.</p>'+
-    (rasc.length ? '<section class="card"><h2>Em andamento</h2>'+rasc.map(function(x){ return linha(x, '#rapida/'+x.s.id, 'continuar'); }).join('')+'</section>' : '')+
+    (rasc.length ? '<section class="card"><h2>Em andamento</h2>'+rasc.map(function(x){ return linha(x, '#rapida/'+x.s.id+'/'+x.cid, 'continuar'); }).join('')+'</section>' : '')+
     '<section class="card"><h2>Prontos</h2>'+(fin.length ? fin.map(function(x){ return linha(x, '#relatorio/'+x.s.id+'/'+x.cid, 'ver relatório'); }).join('') : '<p class="vazio">Nenhum relatório ainda. Conclua uma avaliação para gerar o relatório.</p>')+'</section>';
 };
 
@@ -1654,11 +1744,19 @@ document.addEventListener('click', function(ev){
 });
 document.addEventListener('input', function(ev){
   if(ev.target.dataset.nvBusca===undefined) return;
-  var q = norm(ev.target.value);
-  document.querySelectorAll('#lista-nv > button').forEach(function(b){
+  filtrarPorNome('#lista-nv > button', ev.target.value);
+});
+document.addEventListener('input', function(ev){
+  if(ev.target.dataset.buscaCr===undefined) return;
+  S.f.cr.busca = ev.target.value;
+  filtrarPorNome('#lista-criancas .crianca-linha', ev.target.value);
+});
+function filtrarPorNome(seletor, texto){
+  var q = norm(texto);
+  document.querySelectorAll(seletor).forEach(function(b){
     b.style.display = norm(b.dataset.nome).indexOf(q) >= 0 ? '' : 'none';
   });
-});
+}
 render();
 </script>
 </body>

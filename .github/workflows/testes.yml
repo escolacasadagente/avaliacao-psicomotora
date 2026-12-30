@@ -1,0 +1,18 @@
+# Só roda quando alguém clica em "Run workflow" na aba Actions.
+# Para rodar a cada alteração, acrescente "push:" e "pull_request:" abaixo de "on:".
+name: Testes
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test

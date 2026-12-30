@@ -11,3 +11,5 @@ App para registro, análise e acompanhamento do desenvolvimento psicomotor de cr
 **Privacidade:** os dados das crianças ficam somente no aparelho (navegador). Nada é enviado a servidores. Faça cópias de segurança pela tela Configurações.
 
 Feito com apoio de Claude Code.
+
+**Testes** (dados inventados): `npm install`, `npx playwright install chromium` e `npm test`. O app em si não usa npm: é só o `index.html`.
